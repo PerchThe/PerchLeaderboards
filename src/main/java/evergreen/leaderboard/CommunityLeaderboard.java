@@ -35,6 +35,7 @@ public class CommunityLeaderboard extends Leaderboard {
 
     private final Map<UUID, Double> baseline = new ConcurrentHashMap<>();
     private final Map<UUID, Double> values = new ConcurrentHashMap<>();
+    private final Set<UUID> thresholdNotified = ConcurrentHashMap.newKeySet();
 
     private volatile List<Map.Entry<UUID, Double>> cachedTop = new ArrayList<>();
     private volatile Map<UUID, Integer> cachedRanks = Collections.emptyMap();
@@ -231,6 +232,17 @@ public class CommunityLeaderboard extends Leaderboard {
                         values.put(uuid, earned);
                         changed = true;
                     }
+
+                    double threshold = getCurrentThreshold();
+                    if (threshold > 0 && earned >= threshold && thresholdNotified.add(uuid)) {
+                        dirty = true;
+                        String desc = getCurrentTaskDescription();
+                        String formattedThreshold = formatScore(threshold);
+                        player.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(
+                                "<#48ab76>✔ <white>You reached the community leaderboard threshold (<#7db597>"
+                                        + formattedThreshold + "</#7db597>) for <#48ab76>" + desc + "</#48ab76>!"
+                        ));
+                    }
                 }
 
                 if (index >= players.size()) {
@@ -268,6 +280,7 @@ public class CommunityLeaderboard extends Leaderboard {
 
         baseline.clear();
         values.clear();
+        thresholdNotified.clear();
         cachedTop = new ArrayList<>();
         cachedRanks = Collections.emptyMap();
 
@@ -362,6 +375,12 @@ public class CommunityLeaderboard extends Leaderboard {
                 );
             }
         }
+
+        for (String key : config.getStringList("threshold-notified")) {
+            try {
+                thresholdNotified.add(UUID.fromString(key));
+            } catch (IllegalArgumentException ignored) {}
+        }
     }
 
     private void saveIfDirtyAsync() {
@@ -382,6 +401,8 @@ public class CommunityLeaderboard extends Leaderboard {
 
         valuesSnapshot.forEach((uuid, value) ->
                 config.set("values." + uuid.toString(), value));
+
+        config.set("threshold-notified", thresholdNotified.stream().map(UUID::toString).collect(Collectors.toList()));
 
         try {
             config.save(dataFile);
