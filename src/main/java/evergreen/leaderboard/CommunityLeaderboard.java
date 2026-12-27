@@ -7,6 +7,9 @@ import com.cronutils.model.time.ExecutionTime;
 import com.cronutils.parser.CronParser;
 import me.clip.placeholderapi.PlaceholderAPI;
 import evergreen.Leaderboards;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -36,6 +39,10 @@ public class CommunityLeaderboard extends Leaderboard {
     private final Map<UUID, Double> baseline = new ConcurrentHashMap<>();
     private final Map<UUID, Double> values = new ConcurrentHashMap<>();
     private final Set<UUID> thresholdNotified = ConcurrentHashMap.newKeySet();
+    private volatile boolean goalNotified = false;
+
+    private static final LegacyComponentSerializer AMPERSAND_HEX =
+            LegacyComponentSerializer.builder().character('&').hexCharacter('#').build();
 
     private volatile List<Map.Entry<UUID, Double>> cachedTop = new ArrayList<>();
     private volatile Map<UUID, Integer> cachedRanks = Collections.emptyMap();
@@ -236,12 +243,14 @@ public class CommunityLeaderboard extends Leaderboard {
                     double threshold = getCurrentThreshold();
                     if (threshold > 0 && earned >= threshold && thresholdNotified.add(uuid)) {
                         dirty = true;
-                        String desc = getCurrentTaskDescription();
+                        Component descComp = AMPERSAND_HEX.deserialize(getCurrentTaskDescription());
                         String formattedThreshold = formatScore(threshold);
-                        player.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(
+                        player.sendMessage(MiniMessage.miniMessage().deserialize(
                                 "<#48ab76>✔ <white>You reached the community leaderboard threshold (<#7db597>"
-                                        + formattedThreshold + "</#7db597>) for <#48ab76>" + desc + "</#48ab76>!"
-                        ));
+                                        + formattedThreshold + "</#7db597>) for "
+                        ).append(descComp).append(MiniMessage.miniMessage().deserialize(
+                                "<white>! If the community goal is reached, you'll receive the rewards."
+                        )));
                     }
                 }
 
@@ -250,6 +259,21 @@ public class CommunityLeaderboard extends Leaderboard {
                     if (changed) {
                         rebuildCache();
                         dirty = true;
+
+                        double goal = getCurrentGoal();
+                        if (goal > 0 && !goalNotified && getCurrentProgress() >= goal) {
+                            goalNotified = true;
+                            Component descComp = AMPERSAND_HEX.deserialize(getCurrentTaskDescription());
+                            Component broadcast = MiniMessage.miniMessage().deserialize(
+                                    "<#48ab76>★ <white>The community leaderboard goal (<#7db597>"
+                                            + formatScore(goal) + "</#7db597>) for "
+                            ).append(descComp).append(MiniMessage.miniMessage().deserialize(
+                                    "<white> has been reached! Everyone who meets the threshold will receive rewards when the cycle ends."
+                            ));
+                            for (Player online : Bukkit.getOnlinePlayers()) {
+                                online.sendMessage(broadcast);
+                            }
+                        }
                     }
 
                     updating = false;
@@ -281,6 +305,7 @@ public class CommunityLeaderboard extends Leaderboard {
         baseline.clear();
         values.clear();
         thresholdNotified.clear();
+        goalNotified = false;
         cachedTop = new ArrayList<>();
         cachedRanks = Collections.emptyMap();
 
@@ -376,6 +401,7 @@ public class CommunityLeaderboard extends Leaderboard {
             }
         }
 
+        goalNotified = config.getBoolean("goal-notified", false);
         for (String key : config.getStringList("threshold-notified")) {
             try {
                 thresholdNotified.add(UUID.fromString(key));
@@ -402,6 +428,7 @@ public class CommunityLeaderboard extends Leaderboard {
         valuesSnapshot.forEach((uuid, value) ->
                 config.set("values." + uuid.toString(), value));
 
+        config.set("goal-notified", goalNotified);
         config.set("threshold-notified", thresholdNotified.stream().map(UUID::toString).collect(Collectors.toList()));
 
         try {
