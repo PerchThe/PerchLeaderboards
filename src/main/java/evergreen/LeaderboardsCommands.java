@@ -284,9 +284,7 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
                     if (numeric <= 0) continue;
 
-                    String formattedValue = new BigDecimal(value)
-                            .stripTrailingZeros()
-                            .toPlainString();
+                    String formattedValue = lb.formatScore(numeric);
 
                     any = true;
 

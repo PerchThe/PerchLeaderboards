@@ -64,16 +64,16 @@ public class LeaderboardManager {
                 int update = config.getInt("update-interval", 30);
                 int save = config.getInt("save-interval", 300);
 
-                leaderboards.put(name,
-                        new SimpleLeaderboard(
-                                name,
-                                taskDescription,
-                                placeholder,
-                                update,
-                                save,
-                                staggerDelay
-                        )
+                SimpleLeaderboard lb = new SimpleLeaderboard(
+                        name,
+                        taskDescription,
+                        placeholder,
+                        update,
+                        save,
+                        staggerDelay
                 );
+                lb.setScoreFormat(config.getString("format", null));
+                leaderboards.put(name, lb);
             }
 
             else if (type.equals("timed")) {
@@ -129,17 +129,17 @@ public class LeaderboardManager {
                 int update = config.getInt("update-interval", 30);
                 int save = config.getInt("save-interval", 300);
 
-                leaderboards.put(name,
-                        new TimedLeaderboard(
-                                name,
-                                tasks,
-                                rewards,
-                                cron,
-                                update,
-                                save,
-                                staggerDelay
-                        )
+                TimedLeaderboard lb = new TimedLeaderboard(
+                        name,
+                        tasks,
+                        rewards,
+                        cron,
+                        update,
+                        save,
+                        staggerDelay
                 );
+                lb.setScoreFormat(config.getString("format", null));
+                leaderboards.put(name, lb);
             }
 
             else if (type.equals("community")) {
@@ -193,17 +193,17 @@ public class LeaderboardManager {
                 int update = config.getInt("update-interval", 30);
                 int save = config.getInt("save-interval", 300);
 
-                leaderboards.put(name,
-                        new CommunityLeaderboard(
-                                name,
-                                tasks,
-                                rewards,
-                                cron,
-                                update,
-                                save,
-                                staggerDelay
-                        )
+                CommunityLeaderboard lb = new CommunityLeaderboard(
+                        name,
+                        tasks,
+                        rewards,
+                        cron,
+                        update,
+                        save,
+                        staggerDelay
                 );
+                lb.setScoreFormat(config.getString("format", null));
+                leaderboards.put(name, lb);
             }
 
             else {
