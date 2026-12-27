@@ -4,6 +4,7 @@ import evergreen.leaderboard.CommunityLeaderboard;
 import evergreen.leaderboard.Leaderboard;
 import evergreen.leaderboard.TimedLeaderboard;
 import evergreen.leaderboard.TimedTask;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.command.*;
 import org.jspecify.annotations.NonNull;
 
@@ -298,6 +299,21 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
                 if (!any) {
                     plugin.getMessages().send(sender, "no-entries");
+                } else {
+                    int maxPages = 1;
+                    if (hasEntryAt(lb, 11)) maxPages = 2;
+                    if (hasEntryAt(lb, 21)) maxPages = 3;
+
+                    String prevBtn = finalPage > 1
+                            ? "<click:run_command:'/" + label + " top " + lb.getName() + " " + (finalPage - 1) + "'><hover:show_text:'<gray>Go to page " + (finalPage - 1) + "</gray>'><#48ab76>« Previous</#48ab76></hover></click>"
+                            : "<dark_gray>« Previous</dark_gray>";
+                    String nextBtn = finalPage < maxPages
+                            ? "<click:run_command:'/" + label + " top " + lb.getName() + " " + (finalPage + 1) + "'><hover:show_text:'<gray>Go to page " + (finalPage + 1) + "</gray>'><#48ab76>Next »</#48ab76></hover></click>"
+                            : "<dark_gray>Next »</dark_gray>";
+
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            prevBtn + "<dark_gray>  |  </dark_gray><gray>Page </gray><white>" + finalPage + "</white><dark_gray>/</dark_gray><white>" + maxPages + "</white><dark_gray>  |  </dark_gray>" + nextBtn
+                    ));
                 }
             }
 
@@ -352,6 +368,17 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
         }
 
         return list;
+    }
+
+    private boolean hasEntryAt(Leaderboard lb, int pos) {
+        String name = lb.getTopName(pos);
+        String value = lb.getTopValue(pos);
+        if (name == null || name.isEmpty() || value == null || value.isEmpty()) return false;
+        try {
+            return Double.parseDouble(value) > 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private String formatTime(long millis) {
