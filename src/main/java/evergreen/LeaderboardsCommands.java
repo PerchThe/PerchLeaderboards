@@ -21,6 +21,14 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
         this.plugin = plugin;
     }
 
+    private boolean hasAdminPerm(CommandSender sender) {
+        return sender.hasPermission("evergreen.leaderboards.admin") || sender.hasPermission("perchlb.admin");
+    }
+
+    private boolean hasTopPerm(CommandSender sender) {
+        return sender.hasPermission("perchlb.top");
+    }
+
     @Override
     public boolean onCommand(@NonNull CommandSender sender,
                              @NonNull Command command,
@@ -29,17 +37,17 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
         if (args.length == 0) {
 
-            if (sender.hasPermission("evergreen.leaderboards.admin")) {
+            if (hasAdminPerm(sender)) {
                 plugin.getMessages().send(sender, "admin-usage",
                         msg -> msg
-                                .replace("{reload}", "/evergreenlb reload")
-                                .replace("{info}", "/evergreenlb info <leaderboard>")
+                                .replace("{reload}", "/" + label + " reload")
+                                .replace("{info}", "/" + label + " info <leaderboard>")
                 );
             }
 
-            if (sender.hasPermission("evergreen.leaderboards.top")) {
+            if (hasTopPerm(sender)) {
                 plugin.getMessages().send(sender, "top-usage",
-                        msg -> msg.replace("{top}", "/evergreenlb top <leaderboard> <page>")
+                        msg -> msg.replace("{top}", "/" + label + " top <leaderboard> <page>")
                 );
             }
 
@@ -50,7 +58,7 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
             case "reload" -> {
 
-                if (!sender.hasPermission("evergreen.leaderboards.admin")) {
+                if (!hasAdminPerm(sender)) {
                     plugin.getMessages().send(sender, "no-permission");
                     return true;
                 }
@@ -62,7 +70,7 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
             case "info" -> {
 
-                if (!sender.hasPermission("evergreen.leaderboards.admin")) {
+                if (!hasAdminPerm(sender)) {
                     plugin.getMessages().send(sender, "no-permission");
                     return true;
                 }
@@ -130,9 +138,7 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
                     plugin.getMessages().send(sender, "info-reset",
                             msg -> msg.replace("{time}", time));
-                }
-
-                if (lb instanceof CommunityLeaderboard community) {
+                } else if (lb instanceof CommunityLeaderboard community) {
 
                     List<TimedTask> tasks = community.getTasks();
                     int activeIndex = community.getCurrentTaskIndex();
@@ -192,7 +198,7 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
             case "top" -> {
 
-                if (!sender.hasPermission("evergreen.leaderboards.top")) {
+                if (!hasTopPerm(sender)) {
                     plugin.getMessages().send(sender, "no-permission");
                     return true;
                 }
@@ -352,12 +358,12 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
         if (args.length == 1) {
 
-            if (sender.hasPermission("evergreen.leaderboards.admin")) {
+            if (hasAdminPerm(sender)) {
                 list.add("reload");
                 list.add("info");
             }
 
-            if (sender.hasPermission("evergreen.leaderboards.top")) {
+            if (hasTopPerm(sender)) {
                 list.add("top");
             }
         }
@@ -365,10 +371,10 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
         if (args.length == 2) {
 
             if ((args[0].equalsIgnoreCase("info")
-                    && sender.hasPermission("evergreen.leaderboards.admin"))
+                    && hasAdminPerm(sender))
                     ||
                     (args[0].equalsIgnoreCase("top")
-                            && sender.hasPermission("evergreen.leaderboards.top"))) {
+                            && hasTopPerm(sender))) {
 
                 list.addAll(
                         plugin.getLeaderboardManager()
@@ -379,7 +385,7 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
         if (args.length == 3
                 && args[0].equalsIgnoreCase("top")
-                && sender.hasPermission("evergreen.leaderboards.top")) {
+                && hasTopPerm(sender)) {
 
             for (int p = 1; p <= 10; p++) {
                 list.add(String.valueOf(p));

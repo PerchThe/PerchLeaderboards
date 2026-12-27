@@ -194,7 +194,7 @@ public class TimedLeaderboard extends Leaderboard {
                     Player player = players.get(index++);
                     processed++;
 
-                    if (player.hasPermission("evergreen.leaderboards.ignore")) {
+                    if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
                         continue;
                     }
 
@@ -285,7 +285,7 @@ public class TimedLeaderboard extends Leaderboard {
                     Player player = players.get(index++);
                     processed++;
 
-                    if (player.hasPermission("evergreen.leaderboards.ignore")) {
+                    if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
                         continue;
                     }
 

@@ -13,14 +13,20 @@ import java.util.Locale;
 public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
 
     private final Leaderboards plugin;
+    private final String identifier;
 
     public EvergreenLeaderboardExpansion(Leaderboards plugin) {
+        this(plugin, "evergreenlb");
+    }
+
+    public EvergreenLeaderboardExpansion(Leaderboards plugin, String identifier) {
         this.plugin = plugin;
+        this.identifier = identifier;
     }
 
     @Override
     public @NonNull String getIdentifier() {
-        return "evergreenlb";
+        return identifier;
     }
 
     @Override

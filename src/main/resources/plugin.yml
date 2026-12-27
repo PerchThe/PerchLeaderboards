@@ -9,16 +9,33 @@ depend: [PlaceholderAPI]
 commands:
   evergreenlb:
     description: Main EvergreenLeaderboards command
+    aliases: [perchlb]
     usage: /evergreenlb <reload|info|top>
 
 permissions:
-  evergreen.leaderboards.admin:
+  perchlb.admin:
     description: Allows access to all EvergreenLeaderboards admin commands
     default: op
 
-  evergreen.leaderboards.top:
+  evergreen.leaderboards.admin:
+    description: Allows access to all EvergreenLeaderboards admin commands
+    default: op
+    children:
+      perchlb.admin: true
+
+  perchlb.top:
     description: Allows viewing leaderboard tops
     default: true
+
+  evergreen.leaderboards.top:
+    description: Allows viewing leaderboard tops
+    default: false
+    children:
+      perchlb.top: true
+
+  perchlb.ignore:
+    description: Prevents player from being tracked in leaderboards
+    default: false
 
   evergreen.leaderboards.ignore:
     description: Prevents player from being tracked in leaderboards
