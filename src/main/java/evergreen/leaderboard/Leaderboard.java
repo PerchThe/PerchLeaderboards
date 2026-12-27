@@ -45,6 +45,8 @@ public abstract class Leaderboard {
     }
 
     public abstract double getPlayerValue(UUID uuid);
+    public abstract int getPlayerRank(UUID uuid);
+    public int getMaxPages() { return 10; }
 
     public abstract String getPlaceholder();
     public abstract String getTopName(int position);

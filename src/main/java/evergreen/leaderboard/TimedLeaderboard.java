@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 public class TimedLeaderboard extends Leaderboard {
 
-    private static final int CACHE_LIMIT = 30;
+    private static final int CACHE_LIMIT = 100;
 
     private final List<TimedTask> tasks;
     private final Map<Integer, List<String>> rewards;
@@ -37,6 +37,7 @@ public class TimedLeaderboard extends Leaderboard {
     private final Map<UUID, Double> values = new ConcurrentHashMap<>();
 
     private volatile List<Map.Entry<UUID, Double>> cachedTop = new ArrayList<>();
+    private volatile Map<UUID, Integer> cachedRanks = Collections.emptyMap();
     private volatile boolean dirty = false;
     private volatile boolean updating = false;
     private volatile boolean resetting = false;
@@ -104,6 +105,11 @@ public class TimedLeaderboard extends Leaderboard {
     @Override
     public double getPlayerValue(UUID uuid) {
         return values.getOrDefault(uuid, 0.0);
+    }
+
+    @Override
+    public int getPlayerRank(UUID uuid) {
+        return cachedRanks.getOrDefault(uuid, -1);
     }
 
     public long getTimeUntilResetMillis() {
@@ -253,6 +259,7 @@ public class TimedLeaderboard extends Leaderboard {
         baseline.clear();
         values.clear();
         cachedTop = new ArrayList<>();
+        cachedRanks = Collections.emptyMap();
 
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
         if (players.isEmpty()) {
@@ -334,12 +341,21 @@ public class TimedLeaderboard extends Leaderboard {
     }
 
     private void rebuildCache() {
-
-        cachedTop = values.entrySet()
-                .stream()
+        List<Map.Entry<UUID, Double>> sorted = values.entrySet().stream()
+                .filter(e -> e.getValue() != null && e.getValue() > 0)
                 .sorted(Map.Entry.<UUID, Double>comparingByValue().reversed())
-                .limit(CACHE_LIMIT)
                 .collect(Collectors.toList());
+
+        cachedTop = sorted.size() > CACHE_LIMIT
+                ? new ArrayList<>(sorted.subList(0, CACHE_LIMIT))
+                : sorted;
+
+        Map<UUID, Integer> ranks = new HashMap<>(sorted.size());
+        int rank = 1;
+        for (Map.Entry<UUID, Double> entry : sorted) {
+            ranks.put(entry.getKey(), rank++);
+        }
+        cachedRanks = ranks;
     }
 
     private void load() {

@@ -219,8 +219,17 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
                     } catch (NumberFormatException ignored) {}
                 }
 
+                int maxPages = 1;
+                for (int p = 2; p <= lb.getMaxPages(); p++) {
+                    if (hasEntryAt(lb, (p - 1) * 10 + 1)) {
+                        maxPages = p;
+                    } else {
+                        break;
+                    }
+                }
+
                 if (page < 1) page = 1;
-                if (page > 3) page = 3;
+                if (page > maxPages) page = maxPages;
                 final int finalPage = page;
 
                 final int perPage = 10;
@@ -300,9 +309,19 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
                 if (!any) {
                     plugin.getMessages().send(sender, "no-entries");
                 } else {
-                    int maxPages = 1;
-                    if (hasEntryAt(lb, 11)) maxPages = 2;
-                    if (hasEntryAt(lb, 21)) maxPages = 3;
+                    if (sender instanceof org.bukkit.entity.Player player) {
+                        int myRank = lb.getPlayerRank(player.getUniqueId());
+                        if (myRank > 0) {
+                            String myScore = lb.formatScore(lb.getPlayerValue(player.getUniqueId()));
+                            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                                    "<#7db597>Your Rank<dark_gray>: </dark_gray><#48ab76>#" + myRank + "</#48ab76> <gray>(" + myScore + ")</gray>"
+                            ));
+                        } else {
+                            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                                    "<#7db597>Your Rank<dark_gray>: </dark_gray><gray>Unranked</gray>"
+                            ));
+                        }
+                    }
 
                     String prevBtn = finalPage > 1
                             ? "<click:run_command:'/" + label + " top " + lb.getName() + " " + (finalPage - 1) + "'><hover:show_text:'<gray>Go to page " + (finalPage - 1) + "</gray>'><#48ab76>« Previous</#48ab76></hover></click>"
@@ -362,9 +381,9 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
                 && args[0].equalsIgnoreCase("top")
                 && sender.hasPermission("evergreen.leaderboards.top")) {
 
-            list.add("1");
-            list.add("2");
-            list.add("3");
+            for (int p = 1; p <= 10; p++) {
+                list.add(String.valueOf(p));
+            }
         }
 
         return list;

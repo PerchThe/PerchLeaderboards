@@ -248,6 +248,21 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
                 return "";
             }
 
+            // %evergreenlb_rank_<leaderboard>%
+            if (params.startsWith("rank_")) {
+
+                if (player == null) return "";
+
+                String name = params.substring("rank_".length());
+                Leaderboard leaderboard =
+                        plugin.getLeaderboardManager().getLeaderboard(name);
+
+                if (leaderboard == null) return "";
+
+                int rank = leaderboard.getPlayerRank(player.getUniqueId());
+                return rank > 0 ? String.valueOf(rank) : "";
+            }
+
             // %evergreenlb_playervalue_<leaderboard>%
             if (params.startsWith("playervalue_")) {
 
