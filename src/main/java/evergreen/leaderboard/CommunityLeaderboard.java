@@ -57,6 +57,8 @@ public class CommunityLeaderboard extends Leaderboard {
 
     private BukkitTask updateTask;
     private BukkitTask saveTask;
+    private volatile BukkitTask activeBatchTask;
+    private volatile BukkitTask activeResetTask;
 
     public CommunityLeaderboard(String name,
                                 List<TimedTask> tasks,
@@ -93,24 +95,32 @@ public class CommunityLeaderboard extends Leaderboard {
         startTasks();
     }
 
+    private TimedTask getCurrentTask() {
+        if (currentTaskIndex < 0 || currentTaskIndex >= tasks.size()) {
+            currentTaskIndex = 0;
+        }
+        return tasks.get(currentTaskIndex);
+    }
+
     @Override
     public String getPlaceholder() {
-        return tasks.get(currentTaskIndex).getPlaceholder();
+        return getCurrentTask().getPlaceholder();
     }
 
     public String getCurrentTaskDescription() {
-        return tasks.get(currentTaskIndex).getDescription();
+        return getCurrentTask().getDescription();
     }
 
     public double getCurrentGoal() {
-        return tasks.get(currentTaskIndex).getGoal();
+        return getCurrentTask().getGoal();
     }
 
-    public double getCurrentThreshold() { return tasks.get(currentTaskIndex).getThreshold(); }
+    public double getCurrentThreshold() { return getCurrentTask().getThreshold(); }
 
     public double getCurrentProgress() {
         return values.values()
                 .stream()
+                .filter(v -> v != null && v > 0.0 && Double.isFinite(v))
                 .mapToDouble(Double::doubleValue)
                 .sum();
     }
@@ -193,19 +203,26 @@ public class CommunityLeaderboard extends Leaderboard {
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
         if (players.isEmpty()) {
             updating = false;
+            checkReset();
             return;
         }
 
         final int batchSize = 10;
 
-        new BukkitRunnable() {
+        activeBatchTask = new BukkitRunnable() {
 
             int index = 0;
             boolean changed = false;
-            String activePlaceholder = getPlaceholder();
+            final String activePlaceholder = getPlaceholder();
 
             @Override
             public void run() {
+                if (!Leaderboards.getInstance().isEnabled()) {
+                    updating = false;
+                    activeBatchTask = null;
+                    cancel();
+                    return;
+                }
 
                 int processed = 0;
 
@@ -213,6 +230,8 @@ public class CommunityLeaderboard extends Leaderboard {
 
                     Player player = players.get(index++);
                     processed++;
+
+                    if (player == null || !player.isOnline()) continue;
 
                     if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
                         continue;
@@ -227,11 +246,12 @@ public class CommunityLeaderboard extends Leaderboard {
                     } catch (Exception e) {
                         continue;
                     }
+                    if (!Double.isFinite(current)) continue;
 
                     UUID uuid = player.getUniqueId();
 
                     baseline.putIfAbsent(uuid, current);
-                    double earned = current - baseline.get(uuid);
+                    double earned = Math.max(0.0, current - baseline.get(uuid));
 
                     Double old = values.get(uuid);
 
@@ -277,6 +297,7 @@ public class CommunityLeaderboard extends Leaderboard {
                     }
 
                     updating = false;
+                    activeBatchTask = null;
                     checkReset();
                     cancel();
                 }
@@ -309,8 +330,53 @@ public class CommunityLeaderboard extends Leaderboard {
         cachedTop = new ArrayList<>();
         cachedRanks = Collections.emptyMap();
 
-        dirty = true;
-        resetting = false;
+        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
+        if (players.isEmpty()) {
+            dirty = true;
+            resetting = false;
+            return;
+        }
+
+        final int batchSize = 10;
+        final String placeholder = getPlaceholder();
+
+        activeResetTask = new BukkitRunnable() {
+            int index = 0;
+
+            @Override
+            public void run() {
+                if (!Leaderboards.getInstance().isEnabled()) {
+                    resetting = false;
+                    activeResetTask = null;
+                    cancel();
+                    return;
+                }
+
+                int processed = 0;
+                while (index < players.size() && processed < batchSize) {
+                    Player player = players.get(index++);
+                    processed++;
+                    if (player == null || !player.isOnline()) continue;
+                    if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
+                        continue;
+                    }
+                    String result = PlaceholderAPI.setPlaceholders(player, placeholder);
+                    try {
+                        double value = Double.parseDouble(result.replace(",", ""));
+                        if (Double.isFinite(value)) {
+                            baseline.put(player.getUniqueId(), value);
+                        }
+                    } catch (Exception ignored) {}
+                }
+
+                if (index >= players.size()) {
+                    dirty = true;
+                    resetting = false;
+                    activeResetTask = null;
+                    cancel();
+                }
+            }
+        }.runTaskTimer(Leaderboards.getInstance(), 0L, 1L);
     }
 
     private void distributeCommunityRewards() {
@@ -318,9 +384,7 @@ public class CommunityLeaderboard extends Leaderboard {
         if (rewardCommands.isEmpty()) return;
         if (values.isEmpty()) return;
 
-        double total = values.values().stream()
-                .mapToDouble(Double::doubleValue)
-                .sum();
+        double total = getCurrentProgress();
 
         double goal = getCurrentGoal();
         if (total < goal) return;
@@ -382,6 +446,9 @@ public class CommunityLeaderboard extends Leaderboard {
 
         lastReset = config.getLong("last-reset", System.currentTimeMillis());
         currentTaskIndex = config.getInt("current-task-index", 0);
+        if (currentTaskIndex < 0 || currentTaskIndex >= tasks.size()) {
+            currentTaskIndex = 0;
+        }
 
         if (config.contains("baseline")) {
             for (String key : config.getConfigurationSection("baseline").getKeys(false)) {
@@ -394,9 +461,10 @@ public class CommunityLeaderboard extends Leaderboard {
 
         if (config.contains("values")) {
             for (String key : config.getConfigurationSection("values").getKeys(false)) {
+                double val = config.getDouble("values." + key);
                 values.put(
                         UUID.fromString(key),
-                        config.getDouble("values." + key)
+                        Math.max(0.0, Double.isFinite(val) ? val : 0.0)
                 );
             }
         }
@@ -443,6 +511,16 @@ public class CommunityLeaderboard extends Leaderboard {
 
         if (updateTask != null) updateTask.cancel();
         if (saveTask != null) saveTask.cancel();
+        if (activeBatchTask != null) {
+            activeBatchTask.cancel();
+            activeBatchTask = null;
+        }
+        if (activeResetTask != null) {
+            activeResetTask.cancel();
+            activeResetTask = null;
+        }
+        updating = false;
+        resetting = false;
 
         saveIfDirtyAsync();
     }

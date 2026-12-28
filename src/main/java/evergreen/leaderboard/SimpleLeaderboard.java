@@ -33,6 +33,7 @@ public class SimpleLeaderboard extends Leaderboard {
 
     private BukkitTask updateTask;
     private BukkitTask saveTask;
+    private volatile BukkitTask activeBatchTask;
 
     public SimpleLeaderboard(String name,
                              String description,
@@ -115,13 +116,19 @@ public class SimpleLeaderboard extends Leaderboard {
 
         final int batchSize = 10;
 
-        new BukkitRunnable() {
+        activeBatchTask = new BukkitRunnable() {
 
             int index = 0;
             boolean changed = false;
 
             @Override
             public void run() {
+                if (!Leaderboards.getInstance().isEnabled()) {
+                    updating = false;
+                    activeBatchTask = null;
+                    cancel();
+                    return;
+                }
 
                 int processed = 0;
 
@@ -129,6 +136,8 @@ public class SimpleLeaderboard extends Leaderboard {
 
                     Player player = players.get(index++);
                     processed++;
+
+                    if (player == null || !player.isOnline()) continue;
 
                     if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
                         continue;
@@ -143,6 +152,7 @@ public class SimpleLeaderboard extends Leaderboard {
                     } catch (Exception e) {
                         continue;
                     }
+                    if (!Double.isFinite(value)) continue;
 
                     UUID uuid = player.getUniqueId();
                     Double old = values.get(uuid);
@@ -161,6 +171,7 @@ public class SimpleLeaderboard extends Leaderboard {
                     }
 
                     updating = false;
+                    activeBatchTask = null;
                     cancel();
                 }
             }
@@ -212,6 +223,11 @@ public class SimpleLeaderboard extends Leaderboard {
 
         if (updateTask != null) updateTask.cancel();
         if (saveTask != null) saveTask.cancel();
+        if (activeBatchTask != null) {
+            activeBatchTask.cancel();
+            activeBatchTask = null;
+        }
+        updating = false;
 
         saveAsync();
     }

@@ -78,11 +78,12 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
             // %evergreenlb_topname_<leaderboard>_<position>%
             if (params.startsWith("topname_")) {
 
-                String[] split = params.split("_");
-                if (split.length != 3) return "";
+                String rest = params.substring("topname_".length());
+                int lastUnderscore = rest.lastIndexOf('_');
+                if (lastUnderscore <= 0 || lastUnderscore >= rest.length() - 1) return "";
 
-                String name = split[1];
-                int position = Integer.parseInt(split[2]);
+                String name = rest.substring(0, lastUnderscore);
+                int position = Integer.parseInt(rest.substring(lastUnderscore + 1));
 
                 Leaderboard leaderboard =
                         plugin.getLeaderboardManager().getLeaderboard(name);
@@ -95,11 +96,12 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
             // %evergreenlb_topvalueraw_<leaderboard>_<position>%
             if (params.startsWith("topvalueraw_")) {
 
-                String[] split = params.split("_");
-                if (split.length != 3) return "";
+                String rest = params.substring("topvalueraw_".length());
+                int lastUnderscore = rest.lastIndexOf('_');
+                if (lastUnderscore <= 0 || lastUnderscore >= rest.length() - 1) return "";
 
-                String name = split[1];
-                int position = Integer.parseInt(split[2]);
+                String name = rest.substring(0, lastUnderscore);
+                int position = Integer.parseInt(rest.substring(lastUnderscore + 1));
 
                 Leaderboard leaderboard =
                         plugin.getLeaderboardManager().getLeaderboard(name);
@@ -120,11 +122,12 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
             // %evergreenlb_topvalue_<leaderboard>_<position>%
             if (params.startsWith("topvalue_")) {
 
-                String[] split = params.split("_");
-                if (split.length != 3) return "";
+                String rest = params.substring("topvalue_".length());
+                int lastUnderscore = rest.lastIndexOf('_');
+                if (lastUnderscore <= 0 || lastUnderscore >= rest.length() - 1) return "";
 
-                String name = split[1];
-                int position = Integer.parseInt(split[2]);
+                String name = rest.substring(0, lastUnderscore);
+                int position = Integer.parseInt(rest.substring(lastUnderscore + 1));
 
                 Leaderboard leaderboard =
                         plugin.getLeaderboardManager().getLeaderboard(name);

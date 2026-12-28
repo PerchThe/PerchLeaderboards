@@ -49,6 +49,8 @@ public class TimedLeaderboard extends Leaderboard {
 
     private BukkitTask updateTask;
     private BukkitTask saveTask;
+    private volatile BukkitTask activeBatchTask;
+    private volatile BukkitTask activeResetTask;
 
     public TimedLeaderboard(String name,
                             List<TimedTask> tasks,
@@ -85,13 +87,20 @@ public class TimedLeaderboard extends Leaderboard {
         startTasks();
     }
 
+    private TimedTask getCurrentTask() {
+        if (currentTaskIndex < 0 || currentTaskIndex >= tasks.size()) {
+            currentTaskIndex = 0;
+        }
+        return tasks.get(currentTaskIndex);
+    }
+
     @Override
     public String getPlaceholder() {
-        return tasks.get(currentTaskIndex).getPlaceholder();
+        return getCurrentTask().getPlaceholder();
     }
 
     public String getCurrentTaskDescription() {
-        return tasks.get(currentTaskIndex).getDescription();
+        return getCurrentTask().getDescription();
     }
 
     public List<TimedTask> getTasks() {
@@ -173,19 +182,26 @@ public class TimedLeaderboard extends Leaderboard {
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
         if (players.isEmpty()) {
             updating = false;
+            checkReset();
             return;
         }
 
         final int batchSize = 10;
 
-        new BukkitRunnable() {
+        activeBatchTask = new BukkitRunnable() {
 
             int index = 0;
             boolean changed = false;
-            String activePlaceholder = getPlaceholder();
+            final String activePlaceholder = getPlaceholder();
 
             @Override
             public void run() {
+                if (!Leaderboards.getInstance().isEnabled()) {
+                    updating = false;
+                    activeBatchTask = null;
+                    cancel();
+                    return;
+                }
 
                 int processed = 0;
 
@@ -193,6 +209,8 @@ public class TimedLeaderboard extends Leaderboard {
 
                     Player player = players.get(index++);
                     processed++;
+
+                    if (player == null || !player.isOnline()) continue;
 
                     if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
                         continue;
@@ -207,11 +225,12 @@ public class TimedLeaderboard extends Leaderboard {
                     } catch (Exception e) {
                         continue;
                     }
+                    if (!Double.isFinite(current)) continue;
 
                     UUID uuid = player.getUniqueId();
 
                     baseline.putIfAbsent(uuid, current);
-                    double earned = current - baseline.get(uuid);
+                    double earned = Math.max(0.0, current - baseline.get(uuid));
 
                     Double old = values.get(uuid);
 
@@ -229,6 +248,7 @@ public class TimedLeaderboard extends Leaderboard {
                     }
 
                     updating = false;
+                    activeBatchTask = null;
                     checkReset();
                     cancel();
                 }
@@ -271,12 +291,18 @@ public class TimedLeaderboard extends Leaderboard {
         final int batchSize = 10;
         final String placeholder = getPlaceholder();
 
-        new BukkitRunnable() {
+        activeResetTask = new BukkitRunnable() {
 
             int index = 0;
 
             @Override
             public void run() {
+                if (!Leaderboards.getInstance().isEnabled()) {
+                    resetting = false;
+                    activeResetTask = null;
+                    cancel();
+                    return;
+                }
 
                 int processed = 0;
 
@@ -284,6 +310,8 @@ public class TimedLeaderboard extends Leaderboard {
 
                     Player player = players.get(index++);
                     processed++;
+
+                    if (player == null || !player.isOnline()) continue;
 
                     if (player.hasPermission("evergreen.leaderboards.ignore") || player.hasPermission("perchlb.ignore")) {
                         continue;
@@ -294,7 +322,9 @@ public class TimedLeaderboard extends Leaderboard {
 
                     try {
                         double value = Double.parseDouble(result.replace(",", ""));
-                        baseline.put(player.getUniqueId(), value);
+                        if (Double.isFinite(value)) {
+                            baseline.put(player.getUniqueId(), value);
+                        }
                     } catch (Exception ignored) {}
                 }
 
@@ -302,6 +332,7 @@ public class TimedLeaderboard extends Leaderboard {
 
                     dirty = true;
                     resetting = false;
+                    activeResetTask = null;
                     cancel();
                 }
             }
@@ -369,6 +400,9 @@ public class TimedLeaderboard extends Leaderboard {
 
         lastReset = config.getLong("last-reset", System.currentTimeMillis());
         currentTaskIndex = config.getInt("current-task-index", 0);
+        if (currentTaskIndex < 0 || currentTaskIndex >= tasks.size()) {
+            currentTaskIndex = 0;
+        }
 
         if (config.contains("baseline")) {
             for (String key : config.getConfigurationSection("baseline").getKeys(false)) {
@@ -425,6 +459,19 @@ public class TimedLeaderboard extends Leaderboard {
         if (saveTask != null) {
             saveTask.cancel();
         }
+
+        if (activeBatchTask != null) {
+            activeBatchTask.cancel();
+            activeBatchTask = null;
+        }
+
+        if (activeResetTask != null) {
+            activeResetTask.cancel();
+            activeResetTask = null;
+        }
+
+        updating = false;
+        resetting = false;
 
         saveIfDirtyAsync();
     }
