@@ -93,6 +93,32 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
                         : "";
             }
 
+            // %evergreenlb_topvalueformatted_<leaderboard>_<position>%
+            if (params.startsWith("topvalueformatted_")) {
+
+                String rest = params.substring("topvalueformatted_".length());
+                int lastUnderscore = rest.lastIndexOf('_');
+                if (lastUnderscore <= 0 || lastUnderscore >= rest.length() - 1) return "";
+
+                String name = rest.substring(0, lastUnderscore);
+                int position = Integer.parseInt(rest.substring(lastUnderscore + 1));
+
+                Leaderboard leaderboard =
+                        plugin.getLeaderboardManager().getLeaderboard(name);
+
+                if (leaderboard == null) return "";
+
+                String raw = leaderboard.getTopValue(position);
+                if (raw == null || raw.isEmpty()) return "";
+
+                try {
+                    double value = Double.parseDouble(raw);
+                    return leaderboard.formatScore(value);
+                } catch (NumberFormatException e) {
+                    return raw;
+                }
+            }
+
             // %evergreenlb_topvalueraw_<leaderboard>_<position>%
             if (params.startsWith("topvalueraw_")) {
 
@@ -257,6 +283,21 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
                 return "";
             }
 
+            // %evergreenlb_rankformatted_<leaderboard>%
+            if (params.startsWith("rankformatted_")) {
+
+                if (player == null) return "";
+
+                String name = params.substring("rankformatted_".length());
+                Leaderboard leaderboard =
+                        plugin.getLeaderboardManager().getLeaderboard(name);
+
+                if (leaderboard == null) return "Unranked";
+
+                int rank = leaderboard.getPlayerRank(player.getUniqueId());
+                return rank > 0 ? ("#" + rank) : "Unranked";
+            }
+
             // %evergreenlb_rank_<leaderboard>%
             if (params.startsWith("rank_")) {
 
@@ -270,6 +311,21 @@ public class EvergreenLeaderboardExpansion extends PlaceholderExpansion {
 
                 int rank = leaderboard.getPlayerRank(player.getUniqueId());
                 return rank > 0 ? String.valueOf(rank) : "";
+            }
+
+            // %evergreenlb_playervalueformatted_<leaderboard>%
+            if (params.startsWith("playervalueformatted_")) {
+
+                if (player == null) return "";
+
+                String name = params.substring("playervalueformatted_".length());
+                Leaderboard leaderboard =
+                        plugin.getLeaderboardManager().getLeaderboard(name);
+
+                if (leaderboard == null) return "0";
+
+                double value = leaderboard.getPlayerValue(player.getUniqueId());
+                return leaderboard.formatScore(value);
             }
 
             // %evergreenlb_playervalue_<leaderboard>%
