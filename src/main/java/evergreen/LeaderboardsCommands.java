@@ -5,17 +5,27 @@ import evergreen.leaderboard.Leaderboard;
 import evergreen.leaderboard.TimedLeaderboard;
 import evergreen.leaderboard.TimedTask;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.command.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.jspecify.annotations.NonNull;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
+    private static final long VISIT_COOLDOWN_MS = 3_000L;
+
     private final Leaderboards plugin;
+    private final Map<UUID, Long> visitCooldowns = new ConcurrentHashMap<>();
 
     public LeaderboardsCommands(Leaderboards plugin) {
         this.plugin = plugin;
@@ -314,8 +324,13 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
                 if (!any) {
                     plugin.getMessages().send(sender, "no-entries");
+                    if (sender instanceof Player && lb.hasPhysicalLocation()) {
+                        String visitBtn = "<click:run_command:'/" + label + " visit " + lb.getName()
+                                + "'><hover:show_text:'<#48ab76>Visit Physical Leaderboard\n<gray>Click to warp to this leaderboard in the world!'><#48ab76>[Visit Leaderboard]</#48ab76></hover></click>";
+                        sender.sendMessage(MiniMessage.miniMessage().deserialize(visitBtn));
+                    }
                 } else {
-                    if (sender instanceof org.bukkit.entity.Player player) {
+                    if (sender instanceof Player player) {
                         int myRank = lb.getPlayerRank(player.getUniqueId());
                         if (myRank > 0) {
                             String myScore = lb.formatScore(lb.getPlayerValue(player.getUniqueId()));
@@ -336,10 +351,117 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
                             ? "<click:run_command:'/" + label + " top " + lb.getName() + " " + (finalPage + 1) + "'><hover:show_text:'<gray>Go to page " + (finalPage + 1) + "</gray>'><#48ab76>Next »</#48ab76></hover></click>"
                             : "<dark_gray>Next »</dark_gray>";
 
+                    String visitSuffix = (sender instanceof Player && lb.hasPhysicalLocation())
+                            ? "<dark_gray>  |  </dark_gray><click:run_command:'/" + label + " visit " + lb.getName()
+                            + "'><hover:show_text:'<#48ab76>Visit Physical Leaderboard\n<gray>Click to warp to this leaderboard in the world!'><#48ab76>[Visit]</#48ab76></hover></click>"
+                            : "";
+
                     sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                            prevBtn + "<dark_gray>  |  </dark_gray><gray>Page </gray><white>" + finalPage + "</white><dark_gray>/</dark_gray><white>" + maxPages + "</white><dark_gray>  |  </dark_gray>" + nextBtn
+                            prevBtn + "<dark_gray>  |  </dark_gray><gray>Page </gray><white>" + finalPage + "</white><dark_gray>/</dark_gray><white>" + maxPages + "</white><dark_gray>  |  </dark_gray>" + nextBtn + visitSuffix
                     ));
                 }
+            }
+
+            case "visit", "warp", "tp" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>Only players can visit leaderboards.</red>"));
+                    return true;
+                }
+                if (!hasTopPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                if (args.length != 2) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>Usage: /" + label + " visit <leaderboard></gray>"));
+                    return true;
+                }
+
+                Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(args[1]);
+                if (lb == null) {
+                    plugin.getMessages().send(sender, "leaderboard-not-found");
+                    return true;
+                }
+
+                if (!lb.hasPhysicalLocation()) {
+                    player.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><gray>This leaderboard does not have a physical location in the world.</gray>"
+                    ));
+                    return true;
+                }
+
+                long now = System.currentTimeMillis();
+                long last = visitCooldowns.getOrDefault(player.getUniqueId(), 0L);
+                if (now - last < VISIT_COOLDOWN_MS) {
+                    player.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><red>Please wait a moment before warping again.</red>"
+                    ));
+                    return true;
+                }
+
+                Location dest = plugin.getLeaderboardManager().resolveVisitLocation(lb);
+                if (dest == null) {
+                    player.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><red>Could not find a safe spot next to this leaderboard.</red>"
+                    ));
+                    return true;
+                }
+
+                visitCooldowns.put(player.getUniqueId(), now);
+                player.teleportAsync(dest, PlayerTeleportEvent.TeleportCause.COMMAND).thenAccept(ok -> {
+                    if (Boolean.TRUE.equals(ok) && player.isOnline()) {
+                        player.playSound(dest, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, 1.25f);
+                        player.sendMessage(MiniMessage.miniMessage().deserialize(
+                                "<dark_gray>» </dark_gray><white>Warped to the </white><#48ab76>" + lb.getName() + "</#48ab76><white> leaderboard!</white>"
+                        ));
+                    }
+                });
+            }
+
+            case "setwarp" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>Players only.</red>"));
+                    return true;
+                }
+                if (args.length != 2) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>Usage: /" + label + " setwarp <leaderboard></gray>"));
+                    return true;
+                }
+                Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(args[1]);
+                if (lb == null) {
+                    plugin.getMessages().send(sender, "leaderboard-not-found");
+                    return true;
+                }
+                if (plugin.getLeaderboardManager().saveCustomWarpLocation(lb, player.getLocation())) {
+                    player.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><#48ab76>Saved warp location for leaderboard <white>" + lb.getName() + "</white>.</#48ab76>"
+                    ));
+                } else {
+                    player.sendMessage(MiniMessage.miniMessage().deserialize("<red>Failed to save warp location.</red>"));
+                }
+            }
+
+            case "delwarp" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                if (args.length != 2) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>Usage: /" + label + " delwarp <leaderboard></gray>"));
+                    return true;
+                }
+                Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(args[1]);
+                if (lb == null) {
+                    plugin.getMessages().send(sender, "leaderboard-not-found");
+                    return true;
+                }
+                plugin.getLeaderboardManager().saveCustomWarpLocation(lb, null);
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        "<dark_gray>» </dark_gray><#48ab76>Cleared custom warp for <white>" + lb.getName() + "</white>.</#48ab76>"
+                ));
             }
 
             default -> plugin.getMessages().send(sender, "unknown-command");
@@ -361,19 +483,26 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
             if (hasAdminPerm(sender)) {
                 list.add("reload");
                 list.add("info");
+                list.add("setwarp");
+                list.add("delwarp");
             }
 
             if (hasTopPerm(sender)) {
                 list.add("top");
+                list.add("visit");
             }
         }
 
         if (args.length == 2) {
 
-            if ((args[0].equalsIgnoreCase("info")
+            if (((args[0].equalsIgnoreCase("info")
+                    || args[0].equalsIgnoreCase("setwarp")
+                    || args[0].equalsIgnoreCase("delwarp"))
                     && hasAdminPerm(sender))
                     ||
-                    (args[0].equalsIgnoreCase("top")
+                    ((args[0].equalsIgnoreCase("top")
+                            || args[0].equalsIgnoreCase("visit")
+                            || args[0].equalsIgnoreCase("warp"))
                             && hasTopPerm(sender))) {
 
                 list.addAll(

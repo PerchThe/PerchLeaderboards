@@ -2,6 +2,7 @@ package evergreen.leaderboard;
 
 import evergreen.Leaderboards;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -14,6 +15,9 @@ public abstract class Leaderboard {
     protected final String type;
     protected final String description;
     protected String scoreFormat;
+    protected Location customWarpLocation;
+    protected Location hologramLocation;
+    protected Location cachedSafeVisitLocation;
 
     public Leaderboard(String name, String type, String description) {
         this.name = name.toLowerCase();
@@ -26,6 +30,25 @@ public abstract class Leaderboard {
     public String getDescription() { return description; }
     public String getScoreFormat() { return scoreFormat; }
     public void setScoreFormat(String scoreFormat) { this.scoreFormat = scoreFormat; }
+
+    public Location getCustomWarpLocation() { return customWarpLocation; }
+    public void setCustomWarpLocation(Location loc) {
+        this.customWarpLocation = loc;
+        this.cachedSafeVisitLocation = null;
+    }
+
+    public Location getHologramLocation() { return hologramLocation; }
+    public void setHologramLocation(Location loc) {
+        this.hologramLocation = loc;
+        this.cachedSafeVisitLocation = null;
+    }
+
+    public boolean hasPhysicalLocation() {
+        return customWarpLocation != null || hologramLocation != null;
+    }
+
+    public Location getCachedSafeVisitLocation() { return cachedSafeVisitLocation; }
+    public void setCachedSafeVisitLocation(Location loc) { this.cachedSafeVisitLocation = loc; }
 
     public String formatScore(double value) {
         String pattern = this.scoreFormat;
