@@ -476,5 +476,8 @@ public class LeaderboardManager {
     public void reload() {
         shutdown();
         loadLeaderboards();
+        if (plugin.getPodiumHeadManager() != null) {
+            plugin.getPodiumHeadManager().load();
+        }
     }
 }

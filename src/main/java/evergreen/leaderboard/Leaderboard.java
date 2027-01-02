@@ -72,9 +72,17 @@ public abstract class Leaderboard {
     public int getMaxPages() { return 10; }
 
     public abstract String getPlaceholder();
+    public abstract UUID getTopUuid(int position);
     public abstract String getTopName(int position);
     public abstract String getTopValue(int position);
     public abstract void shutdown();
+
+    protected void notifyPodiumHeads() {
+        Leaderboards plugin = Leaderboards.getInstance();
+        if (plugin != null && plugin.getPodiumHeadManager() != null) {
+            plugin.getPodiumHeadManager().onLeaderboardUpdated(this);
+        }
+    }
 
     protected void broadcastResetMessage() {
 

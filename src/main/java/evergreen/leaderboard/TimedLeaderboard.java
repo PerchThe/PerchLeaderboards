@@ -140,6 +140,12 @@ public class TimedLeaderboard extends Leaderboard {
     }
 
     @Override
+    public UUID getTopUuid(int position) {
+        if (position <= 0 || position > cachedTop.size()) return null;
+        return cachedTop.get(position - 1).getKey();
+    }
+
+    @Override
     public String getTopName(int position) {
         if (position <= 0 || position > cachedTop.size()) return "";
         UUID uuid = cachedTop.get(position - 1).getKey();
@@ -387,6 +393,7 @@ public class TimedLeaderboard extends Leaderboard {
             ranks.put(entry.getKey(), rank++);
         }
         cachedRanks = ranks;
+        notifyPodiumHeads();
     }
 
     private void load() {

@@ -2,12 +2,14 @@ package evergreen;
 
 import evergreen.leaderboard.CommunityLeaderboard;
 import evergreen.leaderboard.Leaderboard;
+import evergreen.leaderboard.PodiumHeadManager;
 import evergreen.leaderboard.TimedLeaderboard;
 import evergreen.leaderboard.TimedTask;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.command.*;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.jspecify.annotations.NonNull;
@@ -464,6 +466,151 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
                 ));
             }
 
+            case "bindhead" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>Players only.</red>"));
+                    return true;
+                }
+                if (args.length != 3) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<gray>Usage: /" + label + " bindhead <leaderboard> <1-10> (look directly at the armor stand)</gray>"));
+                    return true;
+                }
+                Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(args[1]);
+                if (lb == null) {
+                    plugin.getMessages().send(sender, "leaderboard-not-found");
+                    return true;
+                }
+                int rank;
+                try {
+                    rank = Integer.parseInt(args[2]);
+                } catch (NumberFormatException e) {
+                    rank = -1;
+                }
+                if (rank < 1 || rank > 10) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>Rank must be between 1 and 10.</red>"));
+                    return true;
+                }
+                PodiumHeadManager podiums = plugin.getPodiumHeadManager();
+                ArmorStand stand = podiums.findTargetArmorStand(player, 10.0);
+                if (stand == null) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><red>Look directly at an armor stand within 10 blocks.</red>"));
+                    return true;
+                }
+                podiums.bindArmorStand(stand, lb, rank);
+                String topName = lb.getTopName(rank);
+                String suffix = (topName != null && !topName.isBlank()) ? " <gray>(currently <white>" + topName + "</white>)</gray>" : "";
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        "<dark_gray>» </dark_gray><#48ab76>Bound armor stand to <white>" + lb.getName()
+                                + "</white> rank <white>#" + rank + "</white>" + suffix + "!</#48ab76>"));
+            }
+
+            case "unbindhead" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>Players only.</red>"));
+                    return true;
+                }
+                PodiumHeadManager podiums = plugin.getPodiumHeadManager();
+                ArmorStand stand = podiums.findTargetArmorStand(player, 10.0);
+                if (stand == null) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><red>Look directly at an armor stand within 10 blocks.</red>"));
+                    return true;
+                }
+                PodiumHeadManager.PodiumBinding removed = podiums.unbindArmorStand(stand);
+                if (removed == null) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><gray>That armor stand is not bound to any leaderboard.</gray>"));
+                } else {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><#48ab76>Unbound armor stand from <white>" + removed.leaderboard()
+                                    + " #" + removed.rank() + "</white>.</#48ab76>"));
+                }
+            }
+
+            case "autopodium" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                List<Leaderboard> targets = new ArrayList<>();
+                if (args.length >= 2) {
+                    Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(args[1]);
+                    if (lb == null) {
+                        plugin.getMessages().send(sender, "leaderboard-not-found");
+                        return true;
+                    }
+                    targets.add(lb);
+                } else {
+                    targets.addAll(plugin.getLeaderboardManager().getLeaderboards());
+                }
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        "<dark_gray>» </dark_gray><#7db597>Scanning physical leaderboard podiums asynchronously...</#7db597>"));
+                plugin.getPodiumHeadManager().autoDetectAndBind(targets).thenAccept(report -> {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><#48ab76>Auto-bound <white>" + report.standsBound()
+                                    + "</white> podium stand(s) across <white>" + report.boardsBound()
+                                    + "/" + report.boardsChecked() + "</white> physical leaderboard(s)!</#48ab76>"));
+                    for (String line : report.details()) {
+                        sender.sendMessage(MiniMessage.miniMessage().deserialize("<dark_gray>  • </dark_gray><gray>" + line + "</gray>"));
+                    }
+                });
+            }
+
+            case "listheads" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                String filter = args.length >= 2 ? args[1] : null;
+                List<PodiumHeadManager.PodiumBinding> bindings = plugin.getPodiumHeadManager().getBindings(filter);
+                if (bindings.isEmpty()) {
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>» </dark_gray><gray>No podium armor stands bound" + (filter != null ? " for " + filter : "") + ".</gray>"));
+                    return true;
+                }
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        "<dark_gray>» </dark_gray><#48ab76>Bound Podium Armor Stands (<white>" + bindings.size() + "</white>):</#48ab76>"));
+                for (PodiumHeadManager.PodiumBinding b : bindings) {
+                    Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(b.leaderboard());
+                    String topName = lb != null ? lb.getTopName(b.rank()) : "";
+                    String who = (topName != null && !topName.isBlank()) ? topName : "—";
+                    sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                            "<dark_gray>  • </dark_gray><#7db597>" + b.leaderboard() + " #" + b.rank()
+                                    + "</#7db597> <gray>→</gray> <white>" + who + "</white> <dark_gray>("
+                                    + b.worldName() + " " + (int) Math.floor(b.x()) + ", " + (int) Math.floor(b.y()) + ", " + (int) Math.floor(b.z()) + ")</dark_gray>"));
+                }
+            }
+
+            case "refreshheads" -> {
+                if (!hasAdminPerm(sender)) {
+                    plugin.getMessages().send(sender, "no-permission");
+                    return true;
+                }
+                int count;
+                if (args.length >= 2) {
+                    Leaderboard lb = plugin.getLeaderboardManager().getLeaderboard(args[1]);
+                    if (lb == null) {
+                        plugin.getMessages().send(sender, "leaderboard-not-found");
+                        return true;
+                    }
+                    count = plugin.getPodiumHeadManager().refreshLeaderboard(lb, true);
+                } else {
+                    count = plugin.getPodiumHeadManager().refreshAll(true);
+                }
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        "<dark_gray>» </dark_gray><#48ab76>Queued async head refresh for <white>" + count + "</white> podium stand(s) (loaded chunks update now, unloaded update on approach).</#48ab76>"));
+            }
+
             default -> plugin.getMessages().send(sender, "unknown-command");
         }
 
@@ -485,6 +632,11 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
                 list.add("info");
                 list.add("setwarp");
                 list.add("delwarp");
+                list.add("autopodium");
+                list.add("bindhead");
+                list.add("unbindhead");
+                list.add("listheads");
+                list.add("refreshheads");
             }
 
             if (hasTopPerm(sender)) {
@@ -497,7 +649,11 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
 
             if (((args[0].equalsIgnoreCase("info")
                     || args[0].equalsIgnoreCase("setwarp")
-                    || args[0].equalsIgnoreCase("delwarp"))
+                    || args[0].equalsIgnoreCase("delwarp")
+                    || args[0].equalsIgnoreCase("autopodium")
+                    || args[0].equalsIgnoreCase("bindhead")
+                    || args[0].equalsIgnoreCase("listheads")
+                    || args[0].equalsIgnoreCase("refreshheads"))
                     && hasAdminPerm(sender))
                     ||
                     ((args[0].equalsIgnoreCase("top")
@@ -513,8 +669,8 @@ public class LeaderboardsCommands implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 3
-                && args[0].equalsIgnoreCase("top")
-                && hasTopPerm(sender)) {
+                && (args[0].equalsIgnoreCase("top")
+                        || (args[0].equalsIgnoreCase("bindhead") && hasAdminPerm(sender)))) {
 
             for (int p = 1; p <= 10; p++) {
                 list.add(String.valueOf(p));

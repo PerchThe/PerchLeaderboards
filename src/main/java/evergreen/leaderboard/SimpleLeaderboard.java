@@ -63,6 +63,12 @@ public class SimpleLeaderboard extends Leaderboard {
     public String getPlaceholder() { return placeholder; }
 
     @Override
+    public UUID getTopUuid(int pos) {
+        if (pos <= 0 || pos > cachedTop.size()) return null;
+        return cachedTop.get(pos - 1).getKey();
+    }
+
+    @Override
     public String getTopName(int pos) {
         if (pos <= 0 || pos > cachedTop.size()) return "";
         return Bukkit.getOfflinePlayer(
@@ -195,6 +201,7 @@ public class SimpleLeaderboard extends Leaderboard {
             ranks.put(entry.getKey(), rank++);
         }
         cachedRanks = ranks;
+        notifyPodiumHeads();
     }
 
     private void load() {

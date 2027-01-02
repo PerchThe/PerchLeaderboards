@@ -1,6 +1,7 @@
 package evergreen;
 
 import evergreen.leaderboard.LeaderboardManager;
+import evergreen.leaderboard.PodiumHeadManager;
 import evergreen.placeholder.EvergreenLeaderboardExpansion;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -9,6 +10,7 @@ public class Leaderboards extends JavaPlugin {
 
     private static Leaderboards instance;
     private LeaderboardManager leaderboardManager;
+    private PodiumHeadManager podiumHeadManager;
     private Messages messages;
     private EvergreenLeaderboardExpansion evergreenExpansion;
     private EvergreenLeaderboardExpansion perchExpansion;
@@ -50,8 +52,11 @@ public class Leaderboards extends JavaPlugin {
         new java.io.File(getDataFolder(), "data").mkdirs();
 
         messages = new Messages(this);
+        podiumHeadManager = new PodiumHeadManager(this);
         leaderboardManager = new LeaderboardManager(this);
         leaderboardManager.loadLeaderboards();
+        podiumHeadManager.load();
+        Bukkit.getPluginManager().registerEvents(podiumHeadManager, this);
 
         LeaderboardsCommands commands = new LeaderboardsCommands(this);
         getCommand("evergreenlb").setExecutor(commands);
@@ -69,6 +74,10 @@ public class Leaderboards extends JavaPlugin {
 
     @Override
     public void onDisable() {
+
+        if (podiumHeadManager != null) {
+            podiumHeadManager.shutdown();
+        }
 
         if (leaderboardManager != null) {
             leaderboardManager.shutdown();
@@ -92,6 +101,10 @@ public class Leaderboards extends JavaPlugin {
 
     public LeaderboardManager getLeaderboardManager() {
         return leaderboardManager;
+    }
+
+    public PodiumHeadManager getPodiumHeadManager() {
+        return podiumHeadManager;
     }
 
     public Messages getMessages() { return messages; }
